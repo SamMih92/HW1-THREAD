@@ -1,10 +1,9 @@
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Random;
+import java.util.*;
+import java.util.concurrent.*;
 
 public class Main {
 
-    public static void main(String[] args) throws InterruptedException {
+    public static void main(String[] args) throws Exception {
         String[] texts = new String[25];
         for (int i = 0; i < texts.length; i++) {
             texts[i] = generateText("aab", 30_000);
@@ -12,10 +11,15 @@ public class Main {
 
         long startTs = System.currentTimeMillis(); // start time
 
-        List<Thread> threads = new ArrayList<>(); // создаем список потоков
+        // Создаём пул потоков
+        int poolSize = Runtime.getRuntime().availableProcessors();
+        ExecutorService executor = Executors.newFixedThreadPool(poolSize);
+
+        // Создаем список Future
+        List<Future<Integer>> futures = new ArrayList<>();
 
         for (String text : texts) {
-            Thread thread = new Thread(() -> {
+            Callable<Integer> task = () -> {
                 int maxSize = 0;
                 for (int i = 0; i < text.length(); i++) {
                     for (int j = 0; j < text.length(); j++) {
@@ -34,18 +38,25 @@ public class Main {
                         }
                     }
                 }
-                System.out.println(text.substring(0, 100) + " -> " + maxSize);
-            });
-            threads.add(thread); // кладём поток в список
-            thread.start(); // запускаем поток
+                return maxSize; // Возвращаем результат
+            };
+            futures.add(executor.submit(task));
         }
 
-        for (Thread thread : threads) { // ожидаем завершение всех потоков
-            thread.join();
+        // Получаем результаты из Future и ищем максимум
+        int maxInterval = 0;
+        for (int i = 0; i < futures.size(); i++) {
+            int value = futures.get(i).get();
+            System.out.println(texts[i].substring(0, 100) + " -> " + value);
+            if (value > maxInterval) {
+                maxInterval = value;
+            }
         }
 
-        long endTs = System.currentTimeMillis(); // end time
+        executor.shutdown(); // завершаем работу пула
+        long endTs = System.currentTimeMillis();
 
+        System.out.println("Max interval: " + maxInterval);
         System.out.println("Time: " + (endTs - startTs) + "ms");
     }
 
